@@ -1,19 +1,34 @@
 import { db } from "@/lib/db";
-import { Package, ClipboardList, TimerReset, Settings, Zap, ArrowRight, Grid, PlusCircle, Trash2, Truck, BookOpen } from "lucide-react";
+import { Package, ClipboardList, TimerReset, Settings, Zap, ArrowRight, Grid, PlusCircle, Trash2, Truck, BookOpen, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import CloseBookButton from "./CloseBookButton";
 // Force dynamic since dashboard data updates frequently
 export const dynamic = "force-dynamic";
 
 export default async function Dashboard() {
-  // Fetch all parallel queries inside a single Turso HTTP transaction for extreme speed
-  const [statsRes, rollsRes, sablonRes] = await db.batch([
-    "SELECT * FROM system_stats",
-    "SELECT count(*) as count FROM rolls WHERE status = 'IN_STOCK'",
-    "SELECT sisa_sablon_a_karung FROM shift_sessions WHERE status = 'CLOSED' ORDER BY date_closed DESC LIMIT 1"
-  ]);
+  let stats: any = { current_stock_kg: 0, current_hr_kg: 0, current_month_year: "11-2026" };
+  let totalRollsCount = 0;
+  let sisaSablonKg = 0;
+  let dbError: string | null = null;
 
-  const stats: any = statsRes.rows[0] || { current_stock_kg: 0, current_hr_kg: 0 };
+  try {
+    // Fetch all parallel queries inside a single Turso HTTP transaction for extreme speed
+    const [statsRes, rollsRes, sablonRes] = await db.batch([
+      "SELECT * FROM system_stats",
+      "SELECT count(*) as count FROM rolls WHERE status = 'IN_STOCK'",
+      "SELECT sisa_sablon_a_karung FROM shift_sessions WHERE status = 'CLOSED' ORDER BY date_closed DESC LIMIT 1"
+    ]);
+
+    if (statsRes.rows[0]) {
+      stats = statsRes.rows[0];
+    }
+    totalRollsCount = Number(rollsRes.rows[0]?.count || 0);
+    const sisaSablonKarung = Number(sablonRes.rows[0]?.sisa_sablon_a_karung || 0);
+    sisaSablonKg = sisaSablonKarung * 25;
+  } catch (err: any) {
+    console.error("Dashboard DB fetch error:", err);
+    dbError = err.message || "Gagal menghubungi database";
+  }
 
   // Parse date string for HR Bulanan based on system_stats
   const getMonthName = (str: string) => {
@@ -29,15 +44,28 @@ export default async function Dashboard() {
   };
   const currentMonthStr = getMonthName(stats.current_month_year);
 
-  // Parse total rolls in stock
-  const totalRollsCount = rollsRes.rows[0]?.count || 0;
-
-  // Parse sisa sablon A from last closed shift
-  const sisaSablonKarung = Number(sablonRes.rows[0]?.sisa_sablon_a_karung || 0);
-  const sisaSablonKg = sisaSablonKarung * 25;
-
   return (
     <div className="space-y-6">
+      {/* DB ERROR NOTICE BANNER */}
+      {dbError && (
+        <div className="bg-red-50 border-2 border-red-400 rounded-2xl p-4 text-red-900 shadow-md">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h3 className="font-bold text-sm text-red-800">
+                Layanan Database Cloud Terkendala (Limit Kuota / Akun Turso)
+              </h3>
+              <p className="text-xs text-red-700 leading-relaxed">
+                Database saat ini menolak pembacaan data. Hal ini terjadi karena kuota bulanan gratis Turso telah tercapai (Plan Limit) atau terdapat tagihan yang perlu diperbarui.
+              </p>
+              <p className="text-[11px] font-semibold text-red-800 pt-1">
+                👉 Silakan buka <strong>turso.tech/app</strong> (Organisasi: <code>uluplastik-latersia</code>) untuk memeriksa status database atau upgrade plan.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* STATS HIGHLIGHT */}
       <section className="bg-surface rounded-2xl p-5 shadow-sm border border-border">
         <h2 className="text-sm font-semibold text-foreground-muted mb-4 flex items-center gap-2">
