@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useRef } from "react";
 import { tutupBukuBulanan } from "@/actions/closure";
 import { BookCheck, AlertTriangle } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,7 @@ export default function CloseBookButton({ currentMonthYear }: { currentMonthYear
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const submittingRef = useRef(false);
   const router = useRouter();
 
   // Helper untuk mendapatkan nama bulan
@@ -25,9 +26,11 @@ export default function CloseBookButton({ currentMonthYear }: { currentMonthYear
   };
 
   const handleTutupBuku = async () => {
+    if (submittingRef.current || loading || isPending) return;
+    submittingRef.current = true;
     setLoading(true);
     try {
-      const res = await tutupBukuBulanan();
+      const res = await tutupBukuBulanan(currentMonthYear);
       if (res.success) {
         setIsOpen(false);
         startTransition(() => {
@@ -37,6 +40,7 @@ export default function CloseBookButton({ currentMonthYear }: { currentMonthYear
     } catch (err: any) {
       alert("Error: " + err.message);
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
